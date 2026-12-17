@@ -219,9 +219,9 @@ function camFail(e){
   let t='La caméra n’est pas accessible.';
   const n=e&&e.name;
   if(n==='NotAllowedError'||n==='SecurityError')t='L’accès à la caméra a été refusé.<br>Autorisez la caméra pour cette page dans le navigateur, puis rechargez.';
-  else if(n==='NotReadableError'||n==='AbortError')t='La caméra est déjà utilisée par une autre application.<br><b>Fermez l’application « Visualiseur »</b> de l’écran, puis touchez « Réessayer ».';
+  else if(n==='NotReadableError'||n==='AbortError')t='La caméra ne démarre pas : une autre application l’utilise sans doute.<br><b>Sur PC Windows</b> : fermez Caméra, Teams, Zoom, le logiciel du visualiseur et les autres onglets qui utilisent la caméra (même réduits dans la barre des tâches, près de l’horloge).<br><b>Sur l’écran</b> : fermez complètement l’application « Visualiseur ».<br>Débranchez puis rebranchez la webcam, et touchez « Réessayer ».';
   else if(n==='NotFoundError'||n==='OverconstrainedError')t='Aucune caméra détectée.<br>Vérifiez le branchement USB de la webcam.';
-  m.innerHTML=t+'<div style="display:flex;gap:12px"><button class="b pri" onclick="startCam(null,true)">↻ Réessayer</button></div><div style="font-size:18px">Vous pouvez aussi importer une photo prise avec le visualiseur (bouton « Importer une image »).</div>';
+  m.innerHTML=t+'<div style="display:flex;gap:12px"><button class="b pri" onclick="startCam(null,true)">↻ Réessayer</button></div><div style="font-size:18px">Vous pouvez aussi importer une photo prise avec le visualiseur (bouton « Importer une image »).</div><div style="font-size:14px;opacity:.6">Code : '+(n||'?')+' – '+((e&&e.message)||'')+'</div>';
 }
 async function startCam(id,force){
   const m=$('#camMsg');
@@ -234,14 +234,20 @@ async function startCam(id,force){
   stopCam();
   m.style.display='flex';m.textContent='Démarrage de la caméra…';
   id=id||load('cam','');
-  const v={width:{ideal:3840},height:{ideal:2160}};
-  if(id)v.deviceId={exact:id};
-  let st=null;
-  try{st=await navigator.mediaDevices.getUserMedia({video:v,audio:false});}
-  catch(e){
-    if(id){store('cam','');try{st=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:3840},height:{ideal:2160}},audio:false});}catch(e2){camFail(e2);return;}}
-    else{camFail(e);return;}
+  // Essais successifs : beaucoup de webcams USB refusent la 4K et renvoient « caméra occupée »
+  const sizes=[[1920,1080],[1280,720],[640,480],null,[3840,2160]];
+  const ids=id?[id,null]:[null];
+  let st=null,last=null;
+  outer:for(const dev of ids){
+    for(const sz of sizes){
+      const v=sz?{width:{ideal:sz[0]},height:{ideal:sz[1]}}:{};
+      if(dev)v.deviceId={exact:dev};
+      try{st=await navigator.mediaDevices.getUserMedia({video:Object.keys(v).length?v:true,audio:false});break outer;}
+      catch(e){last=e;if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))break outer;await new Promise(r=>setTimeout(r,300));}
+    }
+    if(dev)store('cam','');
   }
+  if(!st){camFail(last);return;}
   if(S.step!=='cap'){st.getTracks().forEach(t=>t.stop());return;}
   S.stream=st;video.srcObject=st;
   try{await video.play();}catch(e){}
@@ -699,6 +705,5 @@ $('#bSave').onclick=()=>{
 /* ---------- Démarrage ---------- */
 syncCleanUI();syncProjUI();setTool('pen');go('cap');
 </script>
-<script>(function(){if(document.referrer&&document.referrer.indexOf('christophejean13008.github.io/all/')>=0)return;fetch("https://boussoleebep-stats-default-rtdb.europe-west1.firebasedatabase.app/counts/adaptvisu.json").then(function(r){return r.json();}).then(function(n){return fetch("https://boussoleebep-stats-default-rtdb.europe-west1.firebasedatabase.app/counts/adaptvisu.json",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify((n||0)+1)});}).catch(function(){});})();</script>
 </body>
 </html>
